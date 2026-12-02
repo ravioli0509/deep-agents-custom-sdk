@@ -1,0 +1,59 @@
+name: hana-agent
+env: local
+
+model:
+  # Anthropic API, with a workspace key (see deep_agents_sdk.config.model).
+  api_key: "ENVAR=ANTHROPIC_API_KEY"
+  anthropic_model_id: "ENVAR=ANTHROPIC_SONNET_MODEL_ID"
+  max_tokens: 32000
+  effort: medium
+
+mcp:
+  # Public or third-party MCP servers, each at its own streamable-HTTP URL.
+  servers:
+    - product: wikipedia
+      url: "http://localhost:8200/mcp"
+    - product: notion
+      url: "http://localhost:8201/mcp"
+      auth_token: "ENVAR=NOTION_MCP_BEARER"
+      # The Notion server sends no readOnlyHint, so every tool would count as a
+      # write and the investigator could not even search. These only read.
+      read_only_tools:
+        - "API-get-*"
+        - "API-retrieve-*"
+        - "API-post-search"
+        - "API-query-data-source"
+        - "API-list-data-source-templates"
+      # Never offered to the agent at all, not even behind approval.
+      blocked_tools: ["API-delete-a-block"]
+  timeout_seconds: 30
+  sse_read_timeout_seconds: 120
+server:
+  host: "127.0.0.1"
+  port: 8110
+  public_url: "http://localhost:8110"
+
+agent:
+  system_prompt: "coordinator"
+  max_model_calls: 25
+  max_tool_calls: 40
+  # change_set hides the write tools and exposes one submit_change_set behind a
+  # single approval. Use it for anything that touches real data.
+  mutations: change_set
+  products: [wikipedia, notion]
+  # safety:
+  #   unknown_tools: write
+  #   freshness: true
+  #   budgets:
+  #     max_changes: 50
+  #     max_deletes: 20
+
+# Traces go to LangSmith (https://smith.langchain.com), set in the repo .env:
+# LANGSMITH_TRACING=true, LANGSMITH_API_KEY, LANGSMITH_PROJECT=hana-agent.
+
+# Reading web pages: gives the investigator a web__fetch tool. Public hosts only;
+# list allowed_hosts to narrow it. A site that answers HTTP 429 wants a user_agent
+# that names you: user_agent: "my-project/1.0 (+https://example.com/contact)".
+web:
+  fetch: true
+  # allowed_hosts: ["*.wikipedia.org"]

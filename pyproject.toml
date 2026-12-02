@@ -1,0 +1,80 @@
+# Workspace root. Each member is its own package.
+[tool.uv.workspace]
+members = [
+    "deep-agents-sdk",
+]
+# A copy-and-run starting point: it depends on the SDK through git, as an
+# outside project would, so it is not part of this workspace.
+exclude = ["template"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "ruff>=0.15.2",
+    "pyright==1.1.414",
+    "pylint>=3.3",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+# First-party packages, for import sorting.
+src = ["deep-agents-sdk/src", "template"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ANN", "D", "ASYNC", "RUF", "PLC0415"]
+ignore = [
+    "D203",  # conflicts with D211
+    "D213",  # conflicts with D212
+    "ANN401",  # Any is legitimate for raw JSON nodes
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN001", "ANN201", "ANN202", "D1"]
+"**/tests/**" = ["ANN001", "ANN201", "ANN202", "D1"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pylint.main]
+py-version = "3.13"
+# Tests are covered by ruff (D1/ANN ignored) and pytest. Pylint's test
+# noise (protected-access, missing-docstring, pytest fixtures) is skipped.
+ignore-paths = [".*/tests/.*"]
+
+[tool.pylint."messages control"]
+disable = [
+    "too-few-public-methods",
+    "too-many-arguments",
+    "too-many-positional-arguments",
+    "too-many-locals",
+    "too-many-return-statements",
+    "too-many-branches",
+    "too-many-statements",
+    "duplicate-code",
+    "unnecessary-ellipsis",
+    "global-statement",
+]
+
+[tool.pyright]
+pythonVersion = "3.13"
+include = [
+    "deep-agents-sdk/src",
+]
+exclude = ["**/tests", "**/.venv", "**/__pycache__"]
+# Lets the editor resolve the tests' shared helpers (``from tool_fixtures import ...``).
+extraPaths = ["deep-agents-sdk/tests"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = [
+    "deep-agents-sdk/tests",
+]
+# Shared test helpers such as tool_fixtures.py are imported by module name.
+pythonpath = ["deep-agents-sdk/tests"]
+markers = [
+    "unit: no I/O, no external dependencies",
+    "integration: hits a live MCP server or model API",
+]

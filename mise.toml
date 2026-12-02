@@ -1,0 +1,93 @@
+[tools]
+python = "3.13"
+uv = "latest"
+
+[env]
+# serve/call/run act on one agent directory on this workspace's venv. Defaults
+# to the template; point at your own with, for example:
+#   AGENT_DIR=../support AGENT_PKG=support_agent mise run serve
+AGENT_DIR = "{{ get_env(name='AGENT_DIR', default='template') }}"
+AGENT_PKG = "{{ get_env(name='AGENT_PKG', default='my_agent') }}"
+_.python.venv = { path = ".venv" }
+_.file = { path = ".env", redact = true }
+
+[tasks.setup]
+description = "Create the venv and install all dependency groups and workspace packages"
+run = "uv sync --all-groups --all-packages"
+
+[tasks.lint]
+description = "ruff check (imports stay at the top of each file) + format check"
+run = [
+  "uv run ruff check deep-agents-sdk template",
+  "uv run ruff format --check deep-agents-sdk template",
+]
+
+[tasks.lint-fix]
+description = "ruff check --fix + format"
+run = [
+  "uv run ruff check --fix deep-agents-sdk template",
+  "uv run ruff format deep-agents-sdk template",
+]
+
+[tasks.test]
+description = "Run the test suite"
+run = "uv run pytest"
+
+[tasks.clean]
+description = "Clean up temporary files and cache"
+run = """
+find . -path ./.venv -prune -o -type f -name "*.pyc" -print -delete
+find . -path ./.venv -prune -o -type d -name "__pycache__" -prune -exec rm -rf {} +
+find . -path ./.venv -prune -o -type d -name "*.egg-info" -prune -exec rm -rf {} +
+rm -rf .pytest_cache/ htmlcov/ .coverage .ruff_cache/ coverage.xml
+"""
+
+[tasks.serve]
+description = "Serve AGENT_DIR over A2A. Extra args after --, e.g. -- --env prod"
+dir = "{{ env.AGENT_DIR }}"
+run = "uv run --project {{ config_root }} python -m {{ env.AGENT_PKG }} serve"
+
+[tasks.serve-dev]
+description = "Serve AGENT_DIR with auto-reload on source changes"
+dir = "{{ env.AGENT_DIR }}"
+run = "uv run --project {{ config_root }} python -m {{ env.AGENT_PKG }} serve --reload"
+
+[tasks.call]
+description = 'Call a running agent over A2A: mise run call -- "prompt" [--url URL]'
+dir = "{{ env.AGENT_DIR }}"
+run = "uv run --project {{ config_root }} python -m {{ env.AGENT_PKG }} call"
+
+[tasks.run-agent]
+description = 'Run one turn in-process: mise run run-agent -- "prompt" [--env NAME]'
+dir = "{{ env.AGENT_DIR }}"
+run = "uv run --project {{ config_root }} python -m {{ env.AGENT_PKG }} run"
+
+[tasks.chat]
+raw = true # give the REPL the terminal; without it stdin is not a tty
+description = "Chat with running agents over A2A. Extra args after --, e.g. -- --url URL"
+run = "uv run python -m deep_agents_sdk chat"
+
+[tasks.new]
+description = 'Scaffold a new agent: mise run new -- research --mcp notion [--persona "..."] [--dir DIR]'
+run = "uv run python -m deep_agents_sdk new"
+
+[tasks.start-deps]
+description = "Start valkey, ministack, and stackport"
+run = "docker compose up -d"
+
+[tasks.stop-deps]
+description = "Stop valkey, ministack, and stackport"
+run = "docker compose stop"
+
+[tasks.wikipedia-mcp]
+description = "Run the community Wikipedia MCP server over HTTP on :8200 (no auth)"
+# Through tools/run_wikipedia_mcp.py: the package's own User-Agent is throttled (HTTP 429).
+run = "uvx --from wikipedia-mcp python tools/run_wikipedia_mcp.py --transport streamable-http --host 127.0.0.1 --port 8200"
+
+[tasks.notion-mcp]
+description = "Run the official Notion MCP server over HTTP on :8201. Needs NOTION_TOKEN and NOTION_MCP_AUTH_TOKEN"
+run = "npx -y @notionhq/notion-mcp-server --transport http --port 8201 --auth-token $NOTION_MCP_AUTH_TOKEN"
+
+[tasks.gui]
+description = "Browser chat for a running agent at :8300. Extra args after --, e.g. -- --url URL --port 8301"
+run = "uv run python -m deep_agents_sdk gui"

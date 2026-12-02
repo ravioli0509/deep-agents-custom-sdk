@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent chat</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fafaf9; --panel:#fff; --ink:#1c1917; --mute:#78716c; --line:#e7e5e4;
+          --user:#1d4ed8; --userink:#fff; --accent:#1d4ed8; --warn:#b45309; --bad:#b91c1c; --ok:#15803d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141413; --panel:#1f1e1d; --ink:#f5f5f4; --mute:#a8a29e; --line:#33312f;
+            --user:#3b82f6; --userink:#fff; --accent:#60a5fa; --warn:#fbbf24; --bad:#f87171; --ok:#4ade80; } }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--ink);
+         font:15px/1.55 system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:10px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  header .meta { color:var(--mute); font-size:13px; flex:1; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--mute); display:inline-block; margin-right:6px; }
+  .dot.up { background:var(--ok); } .dot.down { background:var(--bad); }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--ink);
+           border-radius:8px; padding:6px 12px; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  #log { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:14px; }
+  .row { display:flex; } .row.user { justify-content:flex-end; }
+  .bubble { max-width:min(760px, 92%); padding:10px 14px; border-radius:14px; white-space:pre-wrap; word-wrap:break-word;
+            background:var(--panel); border:1px solid var(--line); }
+  .user .bubble { background:var(--user); color:var(--userink); border-color:var(--user); }
+  .bubble.error { border-color:var(--bad); color:var(--bad); }
+  .bubble code { font:13px ui-monospace, monospace; background:rgba(127,127,127,.15); padding:1px 5px; border-radius:4px; }
+  .bubble pre { background:rgba(127,127,127,.12); padding:10px; border-radius:8px; overflow-x:auto; margin:8px 0 0; white-space:pre; }
+  .bubble pre code { background:none; padding:0; }
+  .status { color:var(--mute); font-size:13px; padding-left:4px; }
+  .status::before { content:""; display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%;
+                    background:var(--accent); animation:p 1s infinite; }
+  @keyframes p { 50% { opacity:.25; } }
+  .card { border:1px solid var(--warn); border-radius:12px; padding:12px 14px; background:var(--panel); max-width:min(760px,92%); }
+  .card h3 { margin:0 0 8px; font-size:14px; color:var(--warn); }
+  .card .change { border-top:1px solid var(--line); padding-top:8px; margin-top:8px; }
+  .card pre { margin:6px 0 0; font:12.5px ui-monospace, monospace; white-space:pre-wrap; max-height:220px; overflow:auto;
+              background:rgba(127,127,127,.12); padding:8px; border-radius:6px; }
+  .card .actions { display:flex; gap:8px; margin-top:12px; }
+  .opt { display:block; padding:4px 0; } .opt small { color:var(--mute); display:block; margin-left:24px; }
+  form { display:flex; gap:10px; padding:14px 20px; border-top:1px solid var(--line); background:var(--panel); }
+  textarea { flex:1; resize:none; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line);
+             border-radius:10px; padding:10px 12px; max-height:180px; }
+  textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  .empty { margin:auto; color:var(--mute); text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Agent chat</h1>
+  <span class="meta"><span id="dot" class="dot"></span><span id="meta">connecting…</span></span>
+  <button id="new" type="button">New chat</button>
+</header>
+<div id="log"><div class="empty" id="empty">Ask the agent something to begin.</div></div>
+<form id="form">
+  <textarea id="input" rows="1" placeholder="Message the agent (Enter to send, Shift+Enter for a new line)" autofocus></textarea>
+  <button class="primary" id="send" type="submit">Send</button>
+</form>
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $("log"), input = $("input"), sendBtn = $("send");
+let contextId = crypto.randomUUID(), taskId = "", busy = false;
+
+function esc(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+function render(text) {
+  const parts = text.split(/```/);
+  return parts.map((p, i) => {
+    if (i % 2) return "<pre><code>" + esc(p.replace(/^[^\n]*\n/, "")) + "</code></pre>";
+    return esc(p).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  }).join("");
+}
+function add(cls, html) {
+  $("empty")?.remove();
+  const row = document.createElement("div"); row.className = "row " + cls;
+  row.innerHTML = html; log.appendChild(row); log.scrollTop = log.scrollHeight; return row;
+}
+function setBusy(b) { busy = b; sendBtn.disabled = b; input.disabled = b; if (!b) input.focus(); }
+
+async function loadCard() {
+  try {
+    const c = await (await fetch("/api/card")).json();
+    if (c.error) throw new Error(c.error);
+    $("title").textContent = c.name; document.title = c.name;
+    $("dot").className = "dot up";
+    $("meta").textContent = `v${c.version} · ${c.url}` + (c.skills.length ? ` · skills: ${c.skills.join(", ")}` : "");
+  } catch (e) { $("dot").className = "dot down"; $("meta").textContent = "agent unreachable: " + e.message; }
+}
+
+async function turn(body, userText) {
+  if (userText) add("user", `<div class="bubble">${esc(userText)}</div>`);
+  setBusy(true);
+  const status = add("agent", `<div class="status">thinking…</div>`);
+  let bubble = null, buf = "", ended = null;
+  try {
+    const res = await fetch("/api/turn", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ context_id: contextId, task_id: taskId, ...body }) });
+    const reader = res.body.getReader(), dec = new TextDecoder(); let pending = "";
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      pending += dec.decode(value, { stream: true });
+      let i; while ((i = pending.indexOf("\n\n")) >= 0) {
+        const line = pending.slice(0, i); pending = pending.slice(i + 2);
+        if (!line.startsWith("data: ")) continue;
+        const ev = JSON.parse(line.slice(6));
+        if (ev.type === "task") taskId = ev.task_id;
+        else if (ev.type === "progress") status.firstChild.textContent = ev.text;
+        else if (ev.type === "text") {
+          if (!bubble) { bubble = add("agent", `<div class="bubble"></div>`).firstChild; status.remove(); }
+          buf += ev.text; bubble.innerHTML = render(buf); log.scrollTop = log.scrollHeight;
+        } else if (ev.type === "chart") {
+          add("agent", `<div class="bubble"><b>Chart:</b> ${esc(ev.chart.title || ev.chart.kind || "")}</div>`);
+        } else if (ev.type === "error") { status.remove(); add("agent", `<div class="bubble error">${esc(ev.text)}</div>`); }
+        else if (ev.type === "end") ended = ev;
+      }
+    }
+  } catch (e) { add("agent", `<div class="bubble error">${esc(String(e))}</div>`); }
+  status.remove();
+  if (ended) finish(ended, !!bubble);
+  setBusy(false);
+}
+
+function finish(end, answered) {
+  if (end.text && !answered && !end.consents.length && !end.choices.length)
+    add("agent", `<div class="bubble ${end.failed ? "error" : ""}">${render(end.text)}</div>`);
+  if (end.state !== "input-required") { taskId = ""; return; }
+  taskId = end.task_id;
+  if (end.consents.length) consentCard(end);
+  if (end.choices.length) choiceCard(end);
+}
+
+function consentCard(end) {
+  const row = add("agent", `<div class="card"><h3>Approval needed</h3>${end.text ? `<div>${esc(end.text)}</div>` : ""}</div>`);
+  const card = row.firstChild;
+  for (const c of end.consents) {
+    const d = document.createElement("div"); d.className = "change";
+    let params = c.parameters; try { params = JSON.stringify(JSON.parse(params), null, 2); } catch {}
+    d.innerHTML = `<b>${esc(c.tool_name)}</b>${c.description ? " — " + esc(c.description) : ""}<pre>${esc(params)}</pre>`;
+    card.appendChild(d);
+  }
+  const act = document.createElement("div"); act.className = "actions";
+  act.innerHTML = `<button class="primary">Approve</button><button>Reject</button>`;
+  const [yes, no] = act.children;
+  const answer = (granted) => { row.remove(); add("user", `<div class="bubble">${granted ? "Approved" : "Rejected"}</div>`);
+    turn({ text: "", consent: granted, consents: end.consents }); };
+  yes.onclick = () => answer(true); no.onclick = () => answer(false);
+  card.appendChild(act);
+}
+
+function choiceCard(end) {
+  const row = add("agent", `<div class="card"><h3>Your input is needed</h3></div>`); const card = row.firstChild;
+  end.choices.forEach((q, qi) => {
+    const box = document.createElement("div"); box.className = "change";
+    box.innerHTML = `<div><b>${esc(q.question)}</b></div>` + q.options.map((o) =>
+      `<label class="opt"><input type="${q.allow_multiple ? "checkbox" : "radio"}" name="q${qi}" value="${esc(o.id)}"> ${esc(o.label)}` +
+      `${o.description ? `<small>${esc(o.description)}</small>` : ""}</label>`).join("");
+    card.appendChild(box);
+  });
+  const act = document.createElement("div"); act.className = "actions";
+  act.innerHTML = `<button class="primary">Submit</button>`; card.appendChild(act);
+  act.firstChild.onclick = () => {
+    const choices = {}; end.choices.forEach((q, qi) => {
+      choices[q.request_id] = [...card.querySelectorAll(`input[name=q${qi}]:checked`)].map((i) => i.value); });
+    if (Object.values(choices).some((v) => !v.length)) return;
+    row.remove(); add("user", `<div class="bubble">Answered</div>`); turn({ text: "", choices });
+  };
+}
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault(); const text = input.value.trim(); if (!text || busy) return;
+  input.value = ""; input.style.height = "auto"; turn({ text }, text);
+});
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
+$("new").onclick = () => { if (busy) return; contextId = crypto.randomUUID(); taskId = "";
+  log.innerHTML = `<div class="empty" id="empty">Ask the agent something to begin.</div>`; input.focus(); };
+loadCard();
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+[project]
+name = "deep-agents-sdk"
+version = "0.1.0"
+description = "Harness for product agents: A2A server, MCP client, Deep Agents coordinator with investigator and mutator, change sets behind one approval"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    # Agent harness. Pulls langchain>=1.4.2, langchain-core>=1.6.4,
+    # langchain-anthropic>=1.7.4, langchain-google-genai>=4.4.0 (hard dep,
+    # unused here), langsmith>=0.14.0, and langgraph 1.2.x.
+    "deepagents==0.7.19",
+    # MCP client (streamable HTTP transport).
+    "mcp>=1.28.1",
+    # The MCP SDK is built on httpx2; this repo talks to it directly.
+    "httpx2>=2.12,<3",
+    # Plain httpx for the A2A client.
+    "httpx==0.28.1",
+    # Config.
+    "pydantic>=2.11",
+    "pydantic-settings==2.15.0",
+    "pyyaml==6.0.3",
+    "a2a-sdk==1.1.2",
+    "uvicorn>=0.54.0",
+    "starlette>=1.7.0",
+    "jinja2>=3.1.6",
+    "python-dotenv>=1.2.3",
+    "jsonschema>=4.26.0",
+    "pandas>=2.2",
+    "openpyxl>=3.1.0",
+    "xlrd>=2.0.1",
+    "pypdf>=6.0",
+    "tabulate>=0.9",
+    # Chat REPL (deep_agents_sdk.repl).
+    "prompt-toolkit>=3.0.53",
+    "rich>=14.0",
+]
+
+[project.scripts]
+deep-agents-sdk = "deep_agents_sdk.core.scaffold:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/deep_agents_sdk"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../template" = "deep_agents_sdk/_template"
+
+# Keep in sync with the workspace-root [tool.pylint] section. The editor
+# walks up from a source file and stops at this package pyproject.
+[tool.pylint.main]
+py-version = "3.13"
+ignore-paths = [".*/tests/.*"]
+
+[tool.pylint."messages control"]
+disable = [
+    "too-few-public-methods",
+    "too-many-arguments",
+    "too-many-positional-arguments",
+    "too-many-locals",
+    "too-many-return-statements",
+    "too-many-branches",
+    "too-many-statements",
+    "duplicate-code",
+    "unnecessary-ellipsis",
+    "global-statement",
+]

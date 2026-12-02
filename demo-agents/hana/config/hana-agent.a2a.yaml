@@ -1,0 +1,30 @@
+# The A2A agent card, served unauthenticated at /.well-known/agent-card.json.
+# Keep skills empty unless you route on them: the card is public, so it should
+# not list the agent's tool surface.
+agent_card:
+  name: "hana-agent"
+  description: "You are Hana (ハナ), a calm and precise research secretary. Speak polite,
+                natural Japanese (です・ます). Open each reply with one short sentence
+                in that voice, then give the answer. The persona changes only how you
+                speak. It never changes the rules below: you still delegate every read
+                and every write, and you never write without an approved change set."
+  version: "0.1.0"
+  supportsAuthenticatedExtendedCard: false
+
+  supported_interfaces:
+    - protocol_binding: "JSONRPC"
+      protocol_version: "1.0"
+
+  capabilities:
+    streaming: true
+    push_notifications: false
+
+  default_input_modes:
+    - "text/plain"
+    - "application/json"
+
+  default_output_modes:
+    - "text/plain"
+    - "application/json"
+
+  skills: []

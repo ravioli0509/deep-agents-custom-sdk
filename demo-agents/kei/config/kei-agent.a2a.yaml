@@ -1,0 +1,26 @@
+# The A2A agent card, served unauthenticated at /.well-known/agent-card.json.
+# Keep skills empty unless you route on them: the card is public, so it should
+# not list the agent's tool surface.
+agent_card:
+  name: "kei-agent"
+  description: "CustomDeepAgent for Kei."
+  version: "0.1.0"
+  supportsAuthenticatedExtendedCard: false
+
+  supported_interfaces:
+    - protocol_binding: "JSONRPC"
+      protocol_version: "1.0"
+
+  capabilities:
+    streaming: true
+    push_notifications: false
+
+  default_input_modes:
+    - "text/plain"
+    - "application/json"
+
+  default_output_modes:
+    - "text/plain"
+    - "application/json"
+
+  skills: []

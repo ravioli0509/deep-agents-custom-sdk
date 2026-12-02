@@ -1,0 +1,8 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  "pylint.interpreter": ["${workspaceFolder}/.venv/bin/python"],
+  "pylint.importStrategy": "fromEnvironment",
+  "pylint.cwd": "${workspaceFolder}",
+  "pylint.args": ["--rcfile=${workspaceFolder}/pyproject.toml"],
+  "pylint.ignorePatterns": ["**/tests/**"]
+}

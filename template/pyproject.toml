@@ -1,0 +1,18 @@
+[project]
+name = "my-agent"
+version = "0.1.0"
+description = "A CustomDeepAgent on deep-agents-sdk: an investigator reads, a mutator plans writes, one approval"
+requires-python = ">=3.13"
+dependencies = ["deep-agents-sdk"]
+
+# Outside this repository, install the SDK straight from git. Pin `rev` to a
+# tag or commit so a deploy never moves under you.
+[tool.uv.sources]
+deep-agents-sdk = { git = "https://github.com/ravioli0509/deep-agents-custom-sdk", subdirectory = "deep-agents-sdk" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["my_agent"]
